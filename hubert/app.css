@@ -215,7 +215,7 @@ dialog::backdrop{background:rgba(35,16,85,.5)}
 @media(max-width:760px){
  .app,.app.sansdroite,.app.avecart{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;gap:8px;padding:8px 8px max(8px,env(safe-area-inset-bottom))}
  .pn{border-radius:26px}.gauche{grid-row:2;flex-direction:row;justify-content:space-around;gap:2px;padding:6px 8px;overflow:visible}.gauche .marque,.gauche .neuf,.gauche .bas{display:none}.gauche .nav{flex:1;width:auto;flex-direction:column;gap:2px;min-height:52px;border-radius:18px;font-size:.76rem}.gauche .nav span{display:block}.gauche .nav .nb{right:14px;top:1px;font-size:.7rem;min-width:20px;padding:1px 6px;display:block}
- .mobile{display:grid}.haut{padding:8px 8px 4px 16px;min-height:58px;gap:4px}.haut .puce.nbk{max-width:120px}.haut .plusgrand{display:none}
+ .mobile{display:grid}.haut{padding:8px 8px 4px 16px;min-height:58px;gap:4px}.haut .puce{padding:0 10px;font-size:.82rem}.haut .puce.nbk{flex:0 1 auto;max-width:120px}.haut h1{flex:0 1 auto}.haut .plusgrand{display:none}
  .vue{padding:4px 14px 12px}.dock{padding:4px 8px 8px}.mention{font-size:.76rem}
  .accueil{padding:0 0 10px}.accueil>.lg{width:72px;height:72px;margin-bottom:8px}.accueil>p{margin:7px 0 16px;font-size:1rem}
  .tuiles{grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}.tuile{padding:12px 13px;border-radius:22px}.tuile .d3{width:54px;height:54px;margin-bottom:6px}.tuile b{font-size:.98rem}.tuile span{font-size:.82rem}

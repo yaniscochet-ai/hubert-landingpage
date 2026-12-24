@@ -311,7 +311,7 @@ function haut() {
   if (R.page === 'nb') x.append(rond('retour', 'Tous les notebooks', () => va('notebooks')));
   if (R.page === 'conv' && R.nb) x.append(h('a', { class: 'puce nbk', href: '#/n/' + R.nb.id }, d3('notebook'), h('span', {}, R.nb.titre)));
   x.append(h('h1', {}, t || 'Hubert'), h('span', { class: 'pousse' }));
-  if (!IA) x.append(h('button', { type: 'button', class: 'puce demo', onclick: etat }, 'Sans IA'));
+  if (!IA) x.append(h('button', { type: 'button', class: 'puce demo', onclick: etat }, 'Version test'));
   if (R.page === 'conv') x.append(rond('points', 'Options de la discussion', e => menuConv(e.currentTarget, R.conv)));
   x.append(rond('compte', 'Mon compte', e => menuCompte(e.currentTarget), 'mobile'), rond('colonne', 'Afficher ou masquer les discussions', bascule));
 }
