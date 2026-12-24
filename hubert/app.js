@@ -155,15 +155,29 @@ function hubDotWave(cv) {
 hubDotWave($('gwave'));
 function enter(ok) { document.body.classList.toggle('out', !ok); $('gate').hidden = ok; $('gate').classList.remove('wait'); if (!ok) antiRobot(); }
 function msg(t, c) { $('gm').textContent = t || ''; $('gm').className = 'hub-auth-note ' + (c || ''); }
-const nom = () => String(moi && moi.user_metadata && moi.user_metadata.username || '').slice(0, 30);
+/* le profil HUB CORP : le même que sur LE HUB (table profiles). Sans profil LE HUB, on prend le nom donné à l'inscription. */
+let profil = {};
+const nom = () => String(profil.username || moi && moi.user_metadata && moi.user_metadata.username || '').slice(0, 30);
+const photo = () => String(profil.avatar_url || moi && moi.user_metadata && moi.user_metadata.avatar_url || '');
+const niveau = () => pref('niveau') || (/^[543]e$/.test(profil.school_level || '') ? 'college' : 'lycee');
+function visage(e) { const p = photo(); e.style.backgroundImage = p ? 'url("' + p.replace(/["\\]/g, '') + '")' : ''; e.textContent = p ? '' : (nom() || moi.email || 'H').charAt(0).toUpperCase(); return e; }
+async function chargeProfil() {
+  const u = moi && moi.id; if (!u || !sb) return;
+  try {
+    const r = await sb.from('profiles').select('username,avatar_url,school_level').eq('id', u).maybeSingle(); if (r.error || !moi || moi.id !== u) return;
+    const avant = nom() + photo(); profil = r.data || {}; pref('profil.' + u, JSON.stringify(profil));
+    if (nom() + photo() !== avant) nomChange();
+  } catch (e) {}
+}
+function nomChange() { gauche(); if (R.page === 'accueil' && $('q') && !$('q').value && !attente.length) centre(); espace(); }
 /* une seule porte d'entrée : tout changement de compte passe ici */
 let demande = 0;
 async function compte(u) {
   const n = ++demande, avant = moi && moi.id;
-  if (!u) { moi = null; D = neuve(); attente = []; occupe.clear(); fermeMenu(); if ($('dlg').open) $('dlg').close(); vider($('vue')); vider($('art')); vider($('droite')); enter(false); return; }
+  if (!u) { moi = null; profil = {}; $('espace').hidden = true; $('ecPasse').reset(); D = neuve(); attente = []; occupe.clear(); fermeMenu(); if ($('dlg').open) $('dlg').close(); vider($('vue')); vider($('art')); vider($('droite')); enter(false); return; }
   if (avant === u.id) { moi = u; return; }
   const d = await charge(u.id); if (n !== demande) return;
-  moi = u; D = d; attente = []; occupe.clear(); reprise(); enter(true); rend();
+  moi = u; D = d; attente = []; occupe.clear(); reprise(); try { profil = JSON.parse(pref('profil.' + u.id)) || {}; } catch (e) { profil = {}; } enter(true); rend(); chargeProfil();
 }
 function mode(v) {
   up = v; $('fin').hidden = v; $('fup').hidden = !v; $('tabIn').classList.toggle('active', !v); $('tabUp').classList.toggle('active', v); $('tabIn').setAttribute('aria-pressed', !v); $('tabUp').setAttribute('aria-pressed', v);
@@ -171,11 +185,11 @@ function mode(v) {
 }
 $('tabIn').onclick = () => mode(false); $('tabUp').onclick = () => mode(true);
 /* anti-robot Cloudflare, comme sur LE HUB */
-function antiRobot() {
-  const k = up ? 'up' : 'in'; if (!C.compte.antiRobot || cap[k] !== undefined) return;
-  if (!window.turnstile) { if (!antiRobot.p) antiRobot.p = script('https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit').then(antiRobot, () => {}); return; }
+function antiRobot(ou) {
+  const k = ou === 'mdp' ? ou : up ? 'up' : 'in'; if (!C.compte.antiRobot || cap[k] !== undefined) return;
+  if (!window.turnstile) { if (!antiRobot.p) antiRobot.p = script('https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'); antiRobot.p.then(() => window.turnstile && antiRobot(ou), () => {}); return; }
   const vide = () => { jeton[k] = ''; };
-  cap[k] = turnstile.render(up ? $('capUp') : $('capIn'), { sitekey: C.compte.antiRobot, theme: 'dark', language: 'fr', callback: t => { jeton[k] = t; capKo[k] = false; }, 'expired-callback': vide, 'timeout-callback': vide, 'error-callback': () => { vide(); capKo[k] = true; return true; } });
+  cap[k] = turnstile.render($({ in: 'capIn', up: 'capUp', mdp: 'capMdp' }[k]), { sitekey: C.compte.antiRobot, theme: 'dark', language: 'fr', callback: t => { jeton[k] = t; capKo[k] = false; }, 'expired-callback': vide, 'timeout-callback': vide, 'error-callback': () => { vide(); capKo[k] = true; return true; } });
 }
 function prends(k) {
   if (!window.turnstile || cap[k] === undefined || capKo[k]) return undefined;
@@ -213,11 +227,11 @@ async function demarre() {
     await compte(r.data.session && r.data.session.user);
   } catch (e) { enter(false); msg(erreur(e), 'error'); }
 }
-async function sortir() { try { await sb.auth.signOut({ scope: 'local' }); } catch (e) {} compte(null); }
+async function sortir(partout) { try { await sb.auth.signOut({ scope: partout === true ? 'global' : 'local' }); } catch (e) {} history.replaceState(null, '', '#/'); compte(null); }
 
 /* ============================================================
    Navigation : l'adresse dit ce qui est affiché, le bouton Retour marche.
-   #/  #/c/<discussion>  #/notebooks  #/n/<notebook>  #/creations  #/reviser
+   #/  #/c/<discussion>  #/notebooks  #/n/<notebook>  #/creations  #/reviser  #/compte/<page>
    Une création s'ouvre à droite avec /a/<création> à la fin.
    ============================================================ */
 let attente = [], cible = null, R = { page: 'accueil' }; const occupe = new Map();
@@ -237,7 +251,7 @@ const fermeArt = () => va(R.base || '');
 addEventListener('hashchange', () => { if (moi && (!location.hash || location.hash.startsWith('#/'))) rend(); });
 
 function rend() {
-  if (!moi) return; fermeMenu();
+  if (!moi) return; fermeMenu(); if (espace()) return;
   const avant = R; R = lisRoute(); $('app').classList.remove('tiroir');
   if (avant.base !== R.base) { attente = []; const q = $('q'); if (q) q.value = ''; }
   gauche(); droite(); haut();
@@ -259,12 +273,62 @@ function gauche() {
     h('button', { type: 'button', class: 'bt j neuf', title: 'Nouvelle discussion', 'aria-label': 'Nouvelle discussion', onclick: nouvelle }, I('plus'), h('span', {}, 'Nouvelle discussion')),
     lien('accueil', '', 'bulle', 'Discuter'), lien('notebooks', 'notebooks', 'livre', 'Notebooks'), lien('creations', 'creations', 'eclat', 'Créations'), lien('reviser', 'reviser', 'repete', 'Réviser', n),
     h('div', { class: 'bas' }, h('a', { class: 'nav', href: 'https://yaniscochet-ai.github.io/lehub-landingpage/#/', title: 'LE HUB', 'aria-label': 'Aller sur LE HUB' }, h('img', { src: 'hubert/le-hub.svg', alt: '' }), h('span', {}, 'LE HUB')),
-      h('button', { type: 'button', class: 'compte', 'aria-label': 'Mon compte', onclick: e => menuCompte(e.currentTarget) }, h('div', { class: 'pp' }, (nom() || moi.email || 'H').charAt(0).toUpperCase()), h('div', {}, h('b', {}, nom() || 'Mon compte'), h('small', {}, 'Compte HUB CORP')))));
+      h('button', { type: 'button', class: 'compte', 'aria-label': 'Mon compte', onclick: () => va('compte') }, visage(h('div', { class: 'pp' })), h('div', {}, h('b', {}, nom() || 'Mon compte'), h('small', {}, 'Compte HUB CORP')))));
 }
 function nouvelle() { va(''); setTimeout(() => { const q = $('q'); if (q && matchMedia('(hover:hover)').matches) q.focus(); }, 0); }
-function menuCompte(b) {
-  menu(b, [{ h: moi.email || 'Compte HUB CORP' }, { ic: 'reglages', t: 'Mon niveau et le style des réponses', f: () => menuStyle(b) }, { ic: 'poubelle', t: 'Effacer mes données ici', s: 'Discussions, notebooks et créations', f: effaceTout }, { ic: 'sortie', t: 'Se déconnecter', f: sortir }]);
+/* ---- espace compte HUB CORP. : la même page que dans LE HUB (discuter.html, hubert/compte.css) ---- */
+let ecPage = '', ecVient = '#/';
+function espace() {
+  const m = location.hash.match(/^#\/compte(?:\/(\w+))?$/), e = $('espace');
+  if (!m || !moi) { if (!m) ecVient = location.hash || '#/'; e.hidden = true; ecPage = ''; return false; }
+  const t = e.querySelector('[data-panel="' + m[1] + '"]') ? m[1] : 'accueil', neuf = ecPage !== t;
+  e.hidden = false; e.dataset.tab = ecPage = t;
+  e.querySelectorAll('.hcc-panel').forEach(p => p.classList.toggle('on', p.dataset.panel === t));
+  e.querySelectorAll('.hcc-item[data-tab]').forEach(b => { const on = b.dataset.tab === t; b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+  const st = pref('style') || 'normal', nv = niveau(), n = D.conv.size + D.nb.size + D.src.size + D.art.size;
+  const v = { nom: nom() || 'Mon compte', mail: moi.email || '', style: STYLES.find(s => s[0] === st)[1], niveau: NIVEAUX.find(s => s[0] === nv)[1], nb: n ? pl(n, 'élément') : 'Rien pour l’instant' };
+  e.querySelectorAll('[data-ec]').forEach(x => { x.textContent = v[x.dataset.ec]; });
+  e.querySelectorAll('[data-ec-av]').forEach(x => { if (x.id !== 'ecAv' || neuf || !$('ecPhoto').files.length) visage(x); });
+  const choix = (box, l, ici, cle) => vider($(box)).append(...l.map(s => h('button', { type: 'button', class: 'hcc-choice', role: 'radio', 'aria-checked': String(s[0] === ici), onclick: () => { pref(cle, s[0]); refaitSaisie(); espace(); const b = $(box).querySelector('[aria-checked=true]'); if (b) b.focus(); } }, h('b', {}, s[1]), s[2] ? h('small', {}, s[2]) : null)));
+  choix('ecStyle', STYLES, st, 'style'); choix('ecNiveau', NIVEAUX, nv, 'niveau');
+  if (!IA) $('ecIA').textContent = 'Comment Hubert te répondra et t’expliquera ton cours. Ces choix serviront dès que l’IA sera branchée.';
+  vider($('ecNb')).append(...[['Discussions', D.conv.size], ['Notebooks', D.nb.size], ['Cours', D.src.size], ['Créations', D.art.size]].map(x => h('div', { class: 'hcc-row' }, h('span', {}, x[0]), h('em', {}, String(x[1])))));
+  if (neuf) { e.querySelectorAll('.hcc-main,.hcc-body').forEach(x => { x.scrollTop = 0; }); if (t === 'profil') { $('ecNom').value = nom(); $('ecPhoto').value = ''; ecDit('ecMsg', ''); } if (t === 'securite') antiRobot('mdp'); }
+  return true;
 }
+const ecDit = (i, t, c) => { $(i).textContent = t; $(i).className = 'hcc-note' + (c ? ' ' + c : ''); };
+const ecRetour = () => { location.hash = ecVient; };
+$('espace').addEventListener('click', e => {
+  const b = e.target.closest('[data-va],[data-sortir]'); if (!b) return;
+  if (b.dataset.va) return va(b.dataset.va);
+  if (b.dataset.sortir === 'global') confirme('Te déconnecter partout ?', 'LE HUB et Hubert se fermeront sur tous tes appareils.', 'Déconnecter partout', () => sortir(true)); else sortir();
+});
+$('ecRetour').onclick = ecRetour; $('ecEfface').onclick = effaceTout; $('ecEtat').onclick = etat;
+$('ecPhoto').onchange = function () { const f = this.files[0]; if (!f) return; if (!f.type.startsWith('image/') || f.size > 4194304) { this.value = ''; ecDit('ecMsg', 'Choisis une image de 4 Mo maximum.', 'error'); return; } ecDit('ecMsg', ''); $('ecAv').textContent = ''; $('ecAv').style.backgroundImage = 'url("' + URL.createObjectURL(f) + '")'; };
+$('ecProfil').onsubmit = async e => {
+  e.preventDefault(); const n = $('ecNom').value.trim(), f = $('ecPhoto').files[0], b = e.target.querySelector('[type=submit]'), u = moi.id; if (!n) return ecDit('ecMsg', 'Indique ton pseudo.', 'error');
+  b.disabled = true; ecDit('ecMsg', 'Enregistrement…');
+  try {
+    const x = { username: n };
+    if (f) { const c = u + '/avatar-' + Date.now() + '.' + ((f.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg'), r = await sb.storage.from('profile-photos').upload(c, f, { upsert: true, contentType: f.type }); if (r.error) throw r.error; x.avatar_url = sb.storage.from('profile-photos').getPublicUrl(c).data.publicUrl; }
+    /* le profil LE HUB s'il existe, et le compte lui-même pour ceux qui n'utilisent que Hubert */
+    const p = await sb.from('profiles').update(x).eq('id', u).select('username,avatar_url,school_level').maybeSingle(); if (p.error) throw p.error;
+    const c = await sb.auth.updateUser({ data: x }); if (c.error && !p.data) throw c.error;
+    if (!moi || moi.id !== u) return; if (c.data && c.data.user) moi = c.data.user;
+    profil = p.data || {}; pref('profil.' + u, JSON.stringify(profil)); $('ecPhoto').value = ''; nomChange(); ecDit('ecMsg', 'Enregistré.', 'success');
+  } catch (z) { ecDit('ecMsg', 'Enregistrement impossible. Vérifie ton réseau, puis réessaie.', 'error'); } finally { b.disabled = false; }
+};
+$('ecPasse').onsubmit = async e => {
+  e.preventDefault(); const b = e.target.querySelector('[type=submit]'), dit = (t, c) => ecDit('ecPasseMsg', t, c); b.disabled = true; dit('Vérification…');
+  try {
+    const r = await sb.auth.signInWithPassword({ email: moi.email, password: $('ecAncien').value, options: { captchaToken: prends('mdp') } });
+    if (r.error) { dit(/invalid/i.test((r.error.code || '') + r.error.message) ? 'Mot de passe actuel incorrect.' : erreur(r.error), 'error'); return; }
+    const n = await sb.auth.updateUser({ password: $('ecNeuf').value });
+    if (n.error) { dit(/same/i.test((n.error.code || '') + n.error.message) ? 'Choisis un mot de passe différent de l’actuel.' : erreur(n.error), 'error'); return; }
+    e.target.reset(); dit('Mot de passe changé, pour Hubert et pour LE HUB.', 'success');
+  } catch (z) { dit(erreur(z), 'error'); } finally { b.disabled = false; }
+};
+hubDotWave($('ecVague'));
 function effaceTout() {
   confirme('Effacer toutes tes données Hubert sur cet appareil ?', 'Tes discussions, notebooks, sources et créations seront supprimés pour de bon. Ton compte HUB CORP reste ouvert.', 'Tout effacer', () => {
     ['conv', 'nb', 'src', 'art'].forEach(t => Array.from(D[t].keys()).forEach(k => jette(t, k)));
@@ -313,7 +377,7 @@ function haut() {
   x.append(h('h1', {}, t || 'Hubert'), h('span', { class: 'pousse' }));
   if (!IA) x.append(h('button', { type: 'button', class: 'puce demo', onclick: etat }, 'Version test'));
   if (R.page === 'conv') x.append(rond('points', 'Options de la discussion', e => menuConv(e.currentTarget, R.conv)));
-  x.append(rond('compte', 'Mon compte', e => menuCompte(e.currentTarget), 'mobile'), rond('colonne', 'Afficher ou masquer les discussions', bascule));
+  x.append(rond('compte', 'Mon compte', () => va('compte'), 'mobile'), rond('colonne', 'Afficher ou masquer les discussions', bascule));
 }
 function etat() {
   const l = (ok, t) => h('li', { class: ok ? '' : 'non' }, I(ok ? 'ok' : 'horloge'), h('span', {}, t));
@@ -346,7 +410,7 @@ function menuAjout(b) {
     .concat(ns.length && !(R.conv && R.conv.nb) ? [{ h: 'Discuter avec un notebook' }] : [], ns.length && !(R.conv && R.conv.nb) ? ns.map(n => ({ d3: 'notebook', t: n.titre, f: () => va('n/' + n.id) })) : [], [{ ic: 'bulle', t: 'Un cours de LE HUB', s: 'Bientôt', off: true }]));
 }
 function menuStyle(b) {
-  const st = pref('style') || 'normal', nv = pref('niveau') || 'lycee';
+  const st = pref('style') || 'normal', nv = niveau();
   menu(b, [{ h: 'Style des réponses' }].concat(STYLES.map(s => ({ t: s[1], s: s[2], sel: s[0] === st, f: () => { pref('style', s[0]); refaitSaisie(); } })), [{ h: 'Mon niveau' }], NIVEAUX.map(s => ({ t: s[1], sel: s[0] === nv, f: () => pref('niveau', s[0]) })), IA ? [] : [{ p: 'Ces choix serviront dès que l’IA sera branchée.' }]));
 }
 function refaitSaisie() { const f = $('form'); if (!f) return; const v = $('q').value, n = saisie($('q').placeholder); f.replaceWith(n); $('q').value = v; }
@@ -572,7 +636,7 @@ function extraits(ss, q) {
 async function serveur(mode, c, x, opt) {
   const ses = (await sb.auth.getSession()).data.session; if (!ses) { compte(null); throw new Error('401'); }
   const ms = (c ? c.messages : []).filter(m => m.content && !m.echec).slice(-20).map(m => ({ role: m.role, content: m.content }));
-  const r = await fetch(C.apiUrl, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + ses.access_token }, body: JSON.stringify({ mode, messages: ms, extraits: x.map((e, i) => ({ n: i + 1, source: e.nom, page: e.page, texte: e.texte })), options: Object.assign({ style: pref('style') || 'normal', niveau: pref('niveau') || 'lycee' }, opt) }) });
+  const r = await fetch(C.apiUrl, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + ses.access_token }, body: JSON.stringify({ mode, messages: ms, extraits: x.map((e, i) => ({ n: i + 1, source: e.nom, page: e.page, texte: e.texte })), options: Object.assign({ style: pref('style') || 'normal', niveau: niveau() }, opt) }) });
   if (r.status === 401) { await sortir(); msg('Ta session a expiré. Reconnecte-toi.', 'error'); throw new Error('401'); }
   if (!r.ok) throw new Error(r.status); return r.json();
 }
@@ -737,6 +801,7 @@ document.addEventListener('keydown', e => {
   if (!moi) return;
   if (menuO) { const l = Array.from(menuO.e.querySelectorAll('button:not(:disabled)')), i = l.indexOf(document.activeElement); if (e.key === 'Escape') { e.preventDefault(); fermeMenu(true); } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); l[(i + (e.key === 'ArrowDown' ? 1 : l.length - 1)) % l.length].focus(); } else if (e.key === 'Tab') fermeMenu(); return; }
   if ($('dlg').open) return;
+  if (!$('espace').hidden) { if (e.key === 'Escape' && !/^(INPUT|SELECT)$/.test(e.target.tagName)) ecRetour(); return; }
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); if (getComputedStyle($('droite')).display === 'none') bascule(); $('cherche').focus(); return; }
   if (e.key === 'Escape') { if ($('app').classList.contains('tiroir')) $('app').classList.remove('tiroir'); else if ($('art').classList.contains('plein')) { $('art').classList.remove('plein'); } else if (R.art && !($('art').contains(e.target) && e.target.tagName === 'TEXTAREA')) fermeArt(); return; }
   if (touches && !e.metaKey && !e.ctrlKey && !e.altKey && !/^(TEXTAREA|INPUT)$/.test(e.target.tagName)) touches(e);

@@ -6,6 +6,7 @@ Site de Hubert, l'assistant IA de LE HUB (HUB CORP).
 - `discuter.html` : la plateforme (connexion, discussions, notebooks, créations, révisions).
 - `hubert/` : ce qui fait marcher la plateforme.
   - `app.js` et `app.css` : l'interface.
+  - `compte.css` : l'espace compte HUB CORP. Sa première partie est identique dans LE HUB : si tu la changes ici, change-la aussi là-bas.
   - `etude.js` : les outils qui marchent sans IA (recherche dans les cours, quiz, flashcards, fiches, cartes mentales).
   - `exemple.js` : le notebook d'exemple.
 - `lib/` : pdf.js 3.11.174 (licence Apache 2.0), qui lit les cours en PDF, et supabase-js 2.121.0 (licence MIT), qui gère la connexion.
@@ -15,6 +16,8 @@ Après un changement dans `hubert/`, augmente le numéro `?v=` dans `discuter.ht
 ## Le compte HUB CORP
 
 On se connecte à Hubert avec le compte HUB CORP. C'est le même compte que sur LE HUB : les deux sites utilisent le même projet Supabase. Le réglage est en haut de `discuter.html`, dans `compte`.
+
+Le nom et la photo sont ceux du profil LE HUB (table `profiles`, photos dans `profile-photos`). Les changer dans Hubert les change aussi dans LE HUB.
 
 À vérifier une fois, avant d'ouvrir la page au public :
 
