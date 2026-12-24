@@ -550,7 +550,7 @@ async function repond(c, demande) {
   catch (e) { r = e.message === '401' ? null : { role: 'assistant', echec: true, content: e.message === 'rien' ? 'Je n’ai pas trouvé assez de matière dans tes sources pour ça. Essaie avec un cours plus long, ou un autre type de création.' : 'Je n’arrive pas à répondre pour le moment. Vérifie ta connexion, puis réessaie.' }; }
   if (!moi || moi.id !== u || occupe.get(c.id) !== jet || !D.conv.has(c.id)) { if (r && r.art && moi && moi.id === u) jette('art', r.art); return; }
   occupe.delete(c.id); if (!r) return; c.messages.push(r); c.at = Date.now(); garde('conv', c);
-  if (R.conv === c && $('fil')) { const p = $('pense'); if (p) p.remove(); const b = bulle(r, c, c.messages.length - 1); $('fil').append(b); requestAnimationFrame(() => { const V = $('vue'); V.scrollTop += b.getBoundingClientRect().top - V.getBoundingClientRect().top - Math.max(90, V.clientHeight - b.offsetHeight - 20); }); taille(); droite(); if (r.art) ouvreArt(r.art); }
+  if (R.conv === c && $('fil')) { const p = $('pense'); if (p) p.remove(); const b = bulle(r, c, c.messages.length - 1); $('fil').append(b); requestAnimationFrame(() => { const V = $('vue'); V.scrollTop += b.getBoundingClientRect().top - V.getBoundingClientRect().top - Math.max(90, V.clientHeight - b.offsetHeight - 20); }); taille(); droite(); if (r.art) { ouvreArt(r.art); setTimeout(bas, 60); } // la page se resserre : on garde la fin visible }
 }
 const pause = t => new Promise(r => setTimeout(r, t));
 async function discute(q, c) {
